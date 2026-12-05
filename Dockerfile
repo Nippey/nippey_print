@@ -1,4 +1,4 @@
-ARG ERPNEXT_VERSION=v16.54.0
+ARG ERPNEXT_VERSION=v16.61.0
 FROM frappe/erpnext:${ERPNEXT_VERSION}
 USER frappe
 WORKDIR /home/frappe/frappe-bench
