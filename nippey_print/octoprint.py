@@ -40,7 +40,28 @@ def _words(text):
     return set(re.findall(r"\w+", (text or "").casefold()))
 
 
-def _suggestions(spool, rows):
+def profile_material(filename):
+    # Printer, filament profile and layer height precede the model name.
+    parts = (filename or "").replace("\\", "/").rsplit("/", 1)[-1].split("_")
+    if len(parts) < 3:
+        return None
+    match = re.match(r"^(ASA|ABS|PLA|PETG)", parts[1], re.IGNORECASE)
+    return match[1].upper() if match else None
+
+
+def compatible_material(material, expected):
+    if not expected:
+        return True
+    aliases = {"ASA", "ABS"}
+    actual = (material or "").upper()
+    return actual == expected or (actual in aliases and expected in aliases)
+
+
+def _suggestions(spool, rows, filename=None):
+    material = profile_material(filename)
+    if not material:
+        material = next((word.upper() for word in _words(spool["material"])
+                         if word in {"asa", "abs", "pla", "petg"}), None)
     words = _words(spool["name"]) - _words(spool["material"])
     for group in ({"white", "weiß", "weiss"}, {"grey", "gray", "grau"},
                   {"red", "rot"}, {"black", "schwarz"}, {"anthracite", "anthrazit"}):
@@ -48,7 +69,7 @@ def _suggestions(spool, rows):
             words |= group
     candidates = []
     for row in rows:
-        if row["qty"] <= 0 or row["material"].casefold() not in _words(spool["material"]):
+        if row["qty"] <= 0 or not compatible_material(row["material"], material):
             continue
         colour = _words(row["colour"]) | _words(row["manufacturer_color"]) | _words(row["ral"])
         if "aluminium" in colour and "aluminium" not in words:
@@ -201,7 +222,7 @@ def poll():
     for spool, fields in records:
         frappe.get_doc(dict(doctype="Print Consumption",
                             spool=f'{spool["name"]} · {spool["vendor"]} (#{spool["id"]})',
-                            suggestions=_suggestions(spool, rows), **fields)).insert(
+                            suggestions=_suggestions(spool, rows, fields.get("gcode_file")), **fields)).insert(
                                 ignore_permissions=True)
     if new_state != state:
         frappe.db.set_single_value(SETTINGS, "octoprint_state", json.dumps(new_state))

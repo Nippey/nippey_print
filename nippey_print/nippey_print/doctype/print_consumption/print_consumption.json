@@ -12,6 +12,7 @@
     "gcode_file",
     "comparison",
     "suggestions",
+    "assignment",
     "label",
     "purchase_invoice",
     "purpose",
@@ -24,7 +25,7 @@
       "fieldname": "status",
       "label": "Status",
       "fieldtype": "Select",
-      "options": "Zur Prüfung\nGebucht",
+      "options": "Zur Prüfung\nGebucht\nRolle unbekannt",
       "default": "Zur Prüfung",
       "in_list_view": 1,
       "read_only": 1
@@ -78,10 +79,19 @@
       "read_only": 1
     },
     {
+      "fieldname": "assignment",
+      "label": "Zuordnung",
+      "fieldtype": "Select",
+      "options": "\nErfasste Rolle\nUnbekannte Rolle",
+      "description": "Bei unbekannter Rolle bleibt der Verbrauch für eine spätere Lagerbuchung offen."
+    },
+    {
       "fieldname": "label",
       "label": "Rolle",
       "fieldtype": "Link",
-      "options": "Filament Label"
+      "options": "Filament Label",
+      "depends_on": "eval:doc.assignment == 'Erfasste Rolle' || doc.label",
+      "mandatory_depends_on": "eval:doc.assignment == 'Erfasste Rolle'"
     },
     {
       "fieldname": "purchase_invoice",
