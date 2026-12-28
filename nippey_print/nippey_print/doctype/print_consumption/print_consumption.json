@@ -1,0 +1,104 @@
+{
+  "doctype": "DocType",
+  "name": "Print Consumption",
+  "module": "Nippey Print",
+  "autoname": "format:NP-PC-{#####}",
+  "field_order": [
+    "status",
+    "observed_at",
+    "spool",
+    "grams",
+    "suggestions",
+    "label",
+    "purchase_invoice",
+    "purpose",
+    "outcome",
+    "note",
+    "stock_entry"
+  ],
+  "fields": [
+    {
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "Select",
+      "options": "Zur Prüfung\nGebucht",
+      "default": "Zur Prüfung",
+      "in_list_view": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "observed_at",
+      "label": "Erfasst am",
+      "fieldtype": "Datetime",
+      "in_list_view": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "spool",
+      "label": "Filament Manager",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "grams",
+      "label": "Verbrauch (g)",
+      "fieldtype": "Float",
+      "precision": "3",
+      "in_list_view": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "suggestions",
+      "label": "Vorgeschlagene Rollen",
+      "fieldtype": "Small Text",
+      "read_only": 1
+    },
+    {
+      "fieldname": "label",
+      "label": "Rolle",
+      "fieldtype": "Link",
+      "options": "Filament Label"
+    },
+    {
+      "fieldname": "purchase_invoice",
+      "label": "Einkaufsrechnung",
+      "fieldtype": "Link",
+      "options": "Purchase Invoice"
+    },
+    {
+      "fieldname": "purpose",
+      "label": "Verwendung",
+      "fieldtype": "Select",
+      "options": "\nProduction\nDevelopment\nPrivate\nMaintenance\nOther"
+    },
+    {
+      "fieldname": "outcome",
+      "label": "Verbrauchsart",
+      "fieldtype": "Select",
+      "options": "\nSuccessful\nFailed\nSupport\nPurge\nWaste"
+    },
+    {
+      "fieldname": "note",
+      "label": "Notiz",
+      "fieldtype": "Small Text"
+    },
+    {
+      "fieldname": "stock_entry",
+      "label": "Lagerbuchung",
+      "fieldtype": "Link",
+      "options": "Stock Entry",
+      "read_only": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1,
+      "write": 1
+    }
+  ],
+  "sort_field": "observed_at",
+  "sort_order": "DESC",
+  "engine": "InnoDB"
+}

@@ -9,7 +9,8 @@
     "default_label_format",
     "base_url",
     "company",
-    "warehouse"
+    "warehouse",
+    "octoprint_state"
   ],
   "fields": [
     {
@@ -34,6 +35,14 @@
       "label": "Warehouse",
       "fieldtype": "Link",
       "options": "Warehouse"
+    },
+    {
+      "fieldname": "octoprint_state",
+      "label": "OctoPrint State",
+      "fieldtype": "Long Text",
+      "hidden": 1,
+      "read_only": 1,
+      "no_copy": 1
     }
   ],
   "permissions": [

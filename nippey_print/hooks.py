@@ -15,3 +15,7 @@ add_to_apps_screen = [{
     "title": "nippey.print", "route": "/nippey-print-home",
     "has_permission": "nippey_print.setup_consumption.can_open"
 }]
+
+scheduler_events = {
+    "cron": {"* * * * *": ["nippey_print.octoprint.poll"]}
+}
