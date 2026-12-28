@@ -8,6 +8,9 @@
     "observed_at",
     "spool",
     "grams",
+    "print_job_id",
+    "gcode_file",
+    "comparison",
     "suggestions",
     "label",
     "purchase_invoice",
@@ -46,6 +49,26 @@
       "fieldtype": "Float",
       "precision": "3",
       "in_list_view": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "print_job_id",
+      "label": "PrintJobHistory-ID",
+      "fieldtype": "Data",
+      "read_only": 1,
+      "unique": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "gcode_file",
+      "label": "G-Code-Datei",
+      "fieldtype": "Small Text",
+      "read_only": 1
+    },
+    {
+      "fieldname": "comparison",
+      "label": "Soll-Ist-Vergleich",
+      "fieldtype": "Small Text",
       "read_only": 1
     },
     {

@@ -2,6 +2,8 @@
 import json
 import math
 import re
+from collections import defaultdict
+from datetime import datetime
 from pathlib import Path
 
 import frappe
@@ -14,11 +16,15 @@ SETTINGS = "Nippey Print Settings"
 
 
 def _get(config, endpoint):
-    url = config["url"].rstrip("/") + "/plugin/filamentmanager/" + endpoint
+    return _request(config, "/plugin/filamentmanager/" + endpoint)[endpoint]
+
+
+def _request(config, path):
+    url = config["url"].rstrip("/") + path
     with requests.get(url, headers={"X-Api-Key": config["api_key"]},
                       timeout=8, allow_redirects=False) as response:
         response.raise_for_status()
-        return response.json()[endpoint]
+        return response.json()
 
 
 def _snapshot(spool):
@@ -71,6 +77,86 @@ def _changes(previous, current, spools):
             new["used"] = old["used"]
 
 
+def _duration(seconds):
+    hours, seconds = divmod(abs(seconds), 3600)
+    minutes, seconds = divmod(seconds, 60)
+    return f"{hours}:{minutes:02d}:{seconds:02d}"
+
+
+def _grams(value):
+    return f"{value:.2f}".replace(".", ",") + " g"
+
+
+def comparison(filename, duration, grams):
+    match = re.search(
+        r"(?:^|[_ -])(?:(\d+)h(\d{1,2})m?|(\d+)m)_(\d+(?:[.,]\d+)?)g\.gcode$",
+        filename, re.IGNORECASE,
+    )
+    if not match:
+        return ""
+    hours, minutes, only_minutes, weight = match.groups()
+    planned_grams = float(weight.replace(",", "."))
+    diff = grams - planned_grams
+    sign = "+" if diff > 0 else ""
+    lines = []
+    if duration is not None and int(minutes or 0) < 60:
+        planned = (int(hours or 0) * 60 + int(minutes or only_minutes)) * 60
+        delta = int(duration) - planned
+        sign_time = "+" if delta > 0 else "-" if delta < 0 else ""
+        lines.append(f"Druckzeit: Soll {_duration(planned)} · Ist {_duration(int(duration))}"
+                     f" · Abweichung {sign_time}{_duration(delta)}")
+    lines.append(f"Verbrauch: Soll {_grams(planned_grams)} · Ist {_grams(grams)}"
+                 f" · Abweichung {sign}{_grams(diff)}")
+    return "\n".join(lines)
+
+
+def _history(config, cursor):
+    jobs = []
+    offset = 0
+    while True:
+        page = _request(config, "/plugin/PrintJobHistory/loadPrintJobHistoryByQuery"
+                        f"?from={offset}&to=30&sortColumn=printStartDateTime&sortOrder=desc&filterName=all")
+        batch = page["allPrintJobs"]
+        if not batch:
+            break
+        jobs.extend(job for job in batch if job["databaseId"] > (cursor or 0))
+        offset += len(batch)
+        if not cursor or min(j["databaseId"] for j in batch) <= cursor or offset >= page["totalItemCount"]:
+            break
+    return sorted(jobs, key=lambda job: job["databaseId"])
+
+
+def _identity(spool):
+    return spool["name"], spool["vendor"], spool["material"]
+
+
+def _job_spool(job):
+    total = job["filamentModels"]["total"]
+    return dict(name=total["spoolName"], vendor=total["vendor"], material=total["material"])
+
+
+def _records(changes, jobs):
+    # Only use a filename if the recorded jobs explain the complete counter increase.
+    grouped = defaultdict(list)
+    for job in jobs:
+        total = job.get("filamentModels", {}).get("total", {})
+        if total.get("usedWeight") and float(total["usedWeight"]) > 0:
+            grouped[_identity(_job_spool(job))].append(job)
+    for spool, grams in changes:
+        matches = grouped.pop(_identity(spool), [])
+        weights = [float(job["filamentModels"]["total"]["usedWeight"]) for job in matches]
+        if matches and abs(sum(weights) - grams) <= 0.005 * len(matches) + 0.001:
+            for job, weight in zip(matches, weights):
+                filename = job["fileName"]
+                yield spool, dict(
+                    print_job_id=str(job["databaseId"]), gcode_file=filename, grams=weight,
+                    observed_at=datetime.strptime(job["printEndDateTimeFormatted"], "%d.%m.%Y %H:%M"),
+                    comparison=comparison(filename, job.get("duration"), weight),
+                )
+        else:
+            yield spool, dict(grams=grams, observed_at=now_datetime())
+
+
 def poll():
     path = Path(frappe.get_site_path(".octoprint.json"))
     if not path.is_file():
@@ -87,13 +173,36 @@ def poll():
     spools = {str(s["id"]): _snapshot(s) for s in _get(config, "spools")
               if str(s["id"]) in missing} if missing else {}
     changes = list(_changes(previous, current, spools))
-    rows = inventory_overview()["rows"] if changes else []
-    for spool, grams in changes:
-        frappe.get_doc(dict(doctype="Print Consumption", observed_at=now_datetime(),
+    same_printer = state.get("url") == config["url"]
+    cursor = state.get("last_job") if same_printer else None
+    pending = state.get("pending", []) if same_printer else []
+    new_state = dict(url=config["url"], active=current, last_job=cursor)
+    if changes or pending or cursor is None:
+        # The history plugin may finish writing after the counter has changed.
+        # Wait one poll, keeping the previous history cursor until the batch is resolved.
+        if changes and not pending:
+            new_state["pending"] = changes
+            records = []
+        else:
+            combined = {}
+            for spool, grams in pending + changes:
+                key = (spool["id"], _identity(spool))
+                combined[key] = (spool, round(combined.get(key, (None, 0))[1] + grams, 3))
+            try:
+                jobs = _history(config, cursor)
+            except (requests.RequestException, KeyError, ValueError):
+                jobs = []
+            if jobs:
+                new_state["last_job"] = jobs[-1]["databaseId"]
+            records = list(_records(combined.values(), jobs if cursor else []))
+    else:
+        records = []
+    rows = inventory_overview()["rows"] if records else []
+    for spool, fields in records:
+        frappe.get_doc(dict(doctype="Print Consumption",
                             spool=f'{spool["name"]} · {spool["vendor"]} (#{spool["id"]})',
-                            grams=grams, suggestions=_suggestions(spool, rows))).insert(
+                            suggestions=_suggestions(spool, rows), **fields)).insert(
                                 ignore_permissions=True)
-    new_state = dict(url=config["url"], active=current)
     if new_state != state:
         frappe.db.set_single_value(SETTINGS, "octoprint_state", json.dumps(new_state))
-    return len(changes)
+    return len(records)
